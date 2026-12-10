@@ -3,7 +3,7 @@
 COMPOSE = docker compose --env-file .env.local
 PYTHON = python3
 
-.PHONY: run rund services stop clean gen load setup teardown
+.PHONY: run rund services stop clean gen load setup teardown schema kafka-schema streamer-start streamer-stop
 
 run:
 	$(COMPOSE) up -d --build
@@ -26,9 +26,19 @@ gen:
 load:
 	$(PYTHON) scripts/load.py
 
-setup: gen
+schema:
 	$(PYTHON) scripts/schema.py
-	$(PYTHON) scripts/load.py
+
+kafka-schema:
+	$(PYTHON) scripts/kafka_schema.py
+
+setup: schema kafka-schema gen load
+
+streamer-start:
+	bash scripts/streamer.sh start
+
+streamer-stop:
+	bash scripts/streamer.sh stop
 
 teardown:
 	$(PYTHON) scripts/teardown.py
