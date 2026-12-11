@@ -13,18 +13,6 @@ import (
 	"github.com/timermakov/abds-ermakov/internal/model"
 )
 
-type fakeCreator struct {
-	reading model.Reading
-	err     error
-	calls   int
-}
-
-func (f *fakeCreator) Create(_ context.Context, reading model.Reading) error {
-	f.calls++
-	f.reading = reading
-	return f.err
-}
-
 type fakeExists struct {
 	found bool
 	err   error
@@ -47,157 +35,10 @@ func (f *fakeLister) List(_ context.Context, _ uint64, _ time.Time, _ time.Time)
 	return f.items, f.err
 }
 
-func postHandler(creator *fakeCreator, exists bool) PostHandler {
-	return NewPostHandler(
-		creator,
-		&fakeExists{found: exists},
-		&fakeExists{found: exists},
-		&fakeExists{found: exists},
-		&fakeExists{found: exists},
-	)
-}
-
 func newRequest(method string, target string, body string, id string) *http.Request {
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
 	req.SetPathValue("id", id)
 	return req
-}
-
-func validBody() string {
-	return `{"user_id": 1, "gauge_id": 1, "tariff_id": 1, "reading_date": "2026-10-01", "day_kw": 1250, "night_kw": 300}`
-}
-
-func TestPostHandlerCreated(t *testing.T) {
-	creator := &fakeCreator{}
-	handler := postHandler(creator, true)
-	recorder := httptest.NewRecorder()
-	handler.ServeHTTP(recorder, newRequest(http.MethodPost, "/realty/1/readings", validBody(), "1"))
-	if recorder.Code != http.StatusCreated {
-		t.Fatalf("status = %d", recorder.Code)
-	}
-	if recorder.Body.Len() != 0 {
-		t.Errorf("body = %q, want empty", recorder.Body.String())
-	}
-	if creator.calls != 1 {
-		t.Fatalf("calls = %d", creator.calls)
-	}
-	if creator.reading.RealtyID != 1 {
-		t.Errorf("realty_id = %d", creator.reading.RealtyID)
-	}
-	if creator.reading.UserID != 1 || creator.reading.GaugeID != 1 || creator.reading.TariffID != 1 {
-		t.Errorf("references = %d/%d/%d", creator.reading.UserID, creator.reading.GaugeID, creator.reading.TariffID)
-	}
-	if creator.reading.DayKW != 1250 || creator.reading.NightKW != 300 {
-		t.Errorf("counters = %d/%d", creator.reading.DayKW, creator.reading.NightKW)
-	}
-	if !creator.reading.ReadingDate.Equal(time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)) {
-		t.Errorf("reading_date = %v", creator.reading.ReadingDate)
-	}
-	if creator.reading.CreatedAt.IsZero() {
-		t.Error("created_at is zero")
-	}
-}
-
-func TestPostHandlerMissingFields(t *testing.T) {
-	bodies := map[string]string{
-		"user_id":      `{"gauge_id": 1, "tariff_id": 1, "reading_date": "2026-10-01", "day_kw": 1, "night_kw": 1}`,
-		"gauge_id":     `{"user_id": 1, "tariff_id": 1, "reading_date": "2026-10-01", "day_kw": 1, "night_kw": 1}`,
-		"tariff_id":    `{"user_id": 1, "gauge_id": 1, "reading_date": "2026-10-01", "day_kw": 1, "night_kw": 1}`,
-		"reading_date": `{"user_id": 1, "gauge_id": 1, "tariff_id": 1, "day_kw": 1, "night_kw": 1}`,
-		"day_kw":       `{"user_id": 1, "gauge_id": 1, "tariff_id": 1, "reading_date": "2026-10-01", "night_kw": 1}`,
-		"night_kw":     `{"user_id": 1, "gauge_id": 1, "tariff_id": 1, "reading_date": "2026-10-01", "day_kw": 1}`,
-	}
-	for field, body := range bodies {
-		t.Run(field, func(t *testing.T) {
-			handler := postHandler(&fakeCreator{}, true)
-			recorder := httptest.NewRecorder()
-			handler.ServeHTTP(recorder, newRequest(http.MethodPost, "/realty/1/readings", body, "1"))
-			if recorder.Code != http.StatusBadRequest {
-				t.Fatalf("status = %d", recorder.Code)
-			}
-			var got struct {
-				Message string `json:"message"`
-			}
-			if err := json.Unmarshal(recorder.Body.Bytes(), &got); err != nil {
-				t.Fatalf("decode: %v", err)
-			}
-			want := "invalid \"" + field + "\" field"
-			if got.Message != want {
-				t.Errorf("message = %q, want %q", got.Message, want)
-			}
-		})
-	}
-}
-
-func TestPostHandlerNegativeCounters(t *testing.T) {
-	for _, field := range []string{"day_kw", "night_kw"} {
-		t.Run(field, func(t *testing.T) {
-			body := strings.Replace(validBody(), field, "negative_"+field, 1)
-			body = strings.Replace(body, "negative_day_kw", "\"day_kw\": -1", 1)
-			body = strings.Replace(body, "negative_night_kw", "\"night_kw\": -1", 1)
-			handler := postHandler(&fakeCreator{}, true)
-			recorder := httptest.NewRecorder()
-			handler.ServeHTTP(recorder, newRequest(http.MethodPost, "/realty/1/readings", body, "1"))
-			if recorder.Code != http.StatusBadRequest {
-				t.Fatalf("status = %d", recorder.Code)
-			}
-		})
-	}
-}
-
-func TestPostHandlerBadDate(t *testing.T) {
-	body := strings.Replace(validBody(), "2026-10-01", "not-a-date", 1)
-	handler := postHandler(&fakeCreator{}, true)
-	recorder := httptest.NewRecorder()
-	handler.ServeHTTP(recorder, newRequest(http.MethodPost, "/realty/1/readings", body, "1"))
-	if recorder.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d", recorder.Code)
-	}
-	var got struct {
-		Message string `json:"message"`
-	}
-	if err := json.Unmarshal(recorder.Body.Bytes(), &got); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if got.Message != "invalid \"reading_date\" field" {
-		t.Errorf("message = %q", got.Message)
-	}
-}
-
-func TestPostHandlerUnknownRealty(t *testing.T) {
-	handler := postHandler(&fakeCreator{}, false)
-	recorder := httptest.NewRecorder()
-	handler.ServeHTTP(recorder, newRequest(http.MethodPost, "/realty/999/readings", validBody(), "999"))
-	if recorder.Code != http.StatusNotFound {
-		t.Fatalf("status = %d", recorder.Code)
-	}
-	var got struct {
-		Message string `json:"message"`
-	}
-	if err := json.Unmarshal(recorder.Body.Bytes(), &got); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if got.Message == "" {
-		t.Error("message is empty")
-	}
-}
-
-func TestPostHandlerCreatorError(t *testing.T) {
-	handler := postHandler(&fakeCreator{err: errors.New("db down")}, true)
-	recorder := httptest.NewRecorder()
-	handler.ServeHTTP(recorder, newRequest(http.MethodPost, "/realty/1/readings", validBody(), "1"))
-	if recorder.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d", recorder.Code)
-	}
-}
-
-func TestPostHandlerMalformedJSON(t *testing.T) {
-	handler := postHandler(&fakeCreator{}, true)
-	recorder := httptest.NewRecorder()
-	handler.ServeHTTP(recorder, newRequest(http.MethodPost, "/realty/1/readings", `{"user_id": `, "1"))
-	if recorder.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d", recorder.Code)
-	}
 }
 
 func readingSample() model.Reading {

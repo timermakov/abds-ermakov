@@ -1,25 +1,28 @@
-import subprocess
 import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-COMPOSE = ["docker", "compose", "--env-file", ".env.local"]
-INSERT = 'clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --database "$CLICKHOUSE_DATABASE" --query "INSERT INTO {table} FORMAT CSVWithNames"'
+from ch import CLIENT, ROOT, exec_node
+
+TABLES = (
+    "dim_realty",
+    "dim_gauges",
+    "dim_tariffs",
+    "dim_users",
+    "fact_gauge_bindings",
+    "fact_invoice",
+)
 
 
 def main() -> None:
-    files = sorted((ROOT / "data").glob("*.csv"))
-    if not files:
-        sys.exit("no csv files in data/: run make gen first")
-    for file in files:
-        table = file.stem
+    for table in TABLES:
+        file = ROOT / "data" / f"{table}.csv"
+        if not file.exists():
+            sys.exit(f"{file} is missing: run make gen first")
+        insert = f"INSERT INTO energosbyt.{table}_dist SETTINGS insert_distributed_sync = 1 FORMAT CSVWithNames"
         print(f"loading {table}")
         with file.open("rb") as handle:
-            command = COMPOSE + ["exec", "-T", "clickhouse", "sh", "-c", INSERT.format(table=table)]
-            result = subprocess.run(command, stdin=handle, cwd=ROOT)
-        if result.returncode != 0:
-            sys.exit(f"loading {table} failed")
-    print("datasets loaded")
+            if exec_node("energosbyt_ch1", f'{CLIENT} --query "{insert}"', stdin=handle) != 0:
+                sys.exit(f"loading {table} failed")
+    print("datasets loaded through the distributed tables")
 
 
 if __name__ == "__main__":
