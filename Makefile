@@ -2,13 +2,18 @@
 
 COMPOSE = docker compose --env-file .env.local
 PYTHON = python3
+VOLUME_DIRS = $(addprefix volume/,energosbyt_keeper1 energosbyt_keeper2 energosbyt_keeper3 energosbyt_ch1 energosbyt_ch2 energosbyt_ch3 energosbyt_ch4 energosbyt_ch5 energosbyt_ch6 energosbyt_kafka prometheus grafana)
 
-.PHONY: run rund services stop clean gen load setup teardown schema kafka-schema streamer-start streamer-stop
+.PHONY: run rund services stop clean gen load setup teardown schema kafka-schema streamer-start streamer-stop volumes
 
-run:
+volumes:
+	mkdir -p $(VOLUME_DIRS)
+	chmod 777 volume $(VOLUME_DIRS)
+
+run: volumes
 	$(COMPOSE) up -d --build
 
-rund:
+rund: volumes
 	$(COMPOSE) up --build
 
 services:
