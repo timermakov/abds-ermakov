@@ -8,9 +8,13 @@ def main() -> None:
     if not schema.exists():
         sys.exit(f"schema file {schema} is missing")
     wait_ready()
-    if script("energosbyt_ch1", schema) != 0:
-        sys.exit("schema queries failed")
-    print("schema applied on the cluster")
+    for attempt in range(5):
+        if script("energosbyt_ch1", schema) == 0:
+            print("schema applied on the cluster")
+            return
+        print(f"schema attempt {attempt + 1} failed, retrying")
+        wait_ready()
+    sys.exit("schema queries failed")
 
 
 if __name__ == "__main__":

@@ -40,3 +40,7 @@ def wait_ready(timeout_sec: int = 180) -> None:
             if time.monotonic() > deadline:
                 sys.exit(f"node {node} did not become ready")
             time.sleep(3)
+        while query(node, "SELECT count() FROM system.zookeeper WHERE path = '/'") != 0:
+            if time.monotonic() > deadline:
+                sys.exit(f"node {node} did not connect to keeper")
+            time.sleep(3)
