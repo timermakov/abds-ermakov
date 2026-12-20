@@ -104,3 +104,6 @@ yarn-error.log*
 # PHP
 composer.phar
 composer.lock
+
+# Streamer runtime
+streamer.pid

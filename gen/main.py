@@ -18,29 +18,17 @@ from gen.entities import (
     user_rows,
 )
 from gen.invoices import INVOICE_HEADER, csv_row as invoice_csv_row, invoice_rows
-from gen.readings import (
-    READING_HEADER,
-    csv_row as reading_csv_row,
-    month_index,
-    months,
-    points,
-    replacements,
-)
+from gen.readings import month_index, months, points, replacements
 from gen.writer import CsvWriter
 
 
-def _month_aggregates(config, rng, replacements, months_list) -> dict:
+def _month_aggregates(config, rng, replacements) -> dict:
     consumption = {}
-    total = 0
-    with CsvWriter(os.path.join(config.output_dir, "fact_meter_readings.csv"), READING_HEADER) as writer:
-        for point in points(config, rng, replacements):
-            writer.write(reading_csv_row(point))
-            if not point.corrected:
-                key = (point.realty_id, month_index(point.reading_date, config.readings_start))
-                day_kw, night_kw = consumption.get(key, (0, 0))
-                consumption[key] = (day_kw + point.day_delta, night_kw + point.night_delta)
-            total += 1
-    print(f"fact_meter_readings: {total}")
+    for point in points(config, rng, replacements):
+        if not point.corrected:
+            key = (point.realty_id, month_index(point.reading_date, config.readings_start))
+            day_kw, night_kw = consumption.get(key, (0, 0))
+            consumption[key] = (day_kw + point.day_delta, night_kw + point.night_delta)
     return consumption
 
 
@@ -76,7 +64,7 @@ def generate(config) -> None:
             writer.write(row)
     print(f"fact_gauge_bindings: {writer.rows}")
 
-    consumption = _month_aggregates(config, rng, replacements_map, months_list)
+    consumption = _month_aggregates(config, rng, replacements_map)
 
     with CsvWriter(os.path.join(config.output_dir, "fact_invoice.csv"), INVOICE_HEADER) as writer:
         for row in invoice_rows(config, consumption, months_list, replacements_map):

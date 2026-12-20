@@ -5,18 +5,20 @@ import (
 	"net/http"
 
 	"github.com/timermakov/abds-ermakov/internal/config"
+	paymentshandler "github.com/timermakov/abds-ermakov/internal/handler/payments"
 	"github.com/timermakov/abds-ermakov/internal/handler/ping"
+	readingshandler "github.com/timermakov/abds-ermakov/internal/handler/readings"
 	"github.com/timermakov/abds-ermakov/internal/httpx"
+	paymentsrepo "github.com/timermakov/abds-ermakov/internal/repo/payments"
+	readingsrepo "github.com/timermakov/abds-ermakov/internal/repo/readings"
+	realtyrepo "github.com/timermakov/abds-ermakov/internal/repo/realty"
 )
 
 func New(_ config.Config, db *sql.DB) http.Handler {
 	mux := http.NewServeMux()
+	realties := realtyrepo.NewRepo(db)
 	mux.HandleFunc("GET /ping", ping.Handler)
-	registerUsers(mux, db)
-	registerRealty(mux, db)
-	registerReadings(mux, db)
-	registerInvoices(mux, db)
-	registerTariffs(mux, db)
-	registerGauges(mux, db)
+	mux.Handle("GET /realty/{id}/readings", readingshandler.NewListHandler(readingsrepo.NewRepo(db), realties))
+	mux.Handle("GET /realty/{id}/payments", paymentshandler.NewListHandler(paymentsrepo.NewRepo(db), realties))
 	return httpx.Recover(mux)
 }

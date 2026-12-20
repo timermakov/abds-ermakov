@@ -1,0 +1,210 @@
+{
+  "uid": "energosbyt",
+  "title": "EnergoSbyt: cluster and business metrics",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "2023-11-01T00:00:00.000Z",
+    "to": "2026-12-31T00:00:00.000Z"
+  },
+  "timepicker": {},
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Cluster state: 6 ClickHouse + 3 Keeper",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "textMode": "value_and_name"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=~\"clickhouse|keeper\"}",
+          "legendFormat": "{{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Consumer lag by group",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 8,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(group) (kafka_consumergroup_lag{group=~\"clickhouse_(gauges|payments)_shard[123]\"})",
+          "legendFormat": "{{group}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Consumption by month, kWh",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "format": 1,
+          "rawSql": "SELECT toStartOfMonth(reading_date) AS month, sum(day_kw + night_kw) AS consumption FROM energosbyt.fact_meter_readings_dist GROUP BY month ORDER BY month"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Readings by shard",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "format": 2,
+          "rawSql": "SELECT toString(_shard_num) AS shard, count() AS readings FROM cluster('energosbyt', energosbyt.fact_meter_readings) GROUP BY _shard_num ORDER BY _shard_num"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Collectability by invoice month: charged vs paid",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 17
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "format": 1,
+          "rawSql": "SELECT toStartOfMonth(deadline) AS month, sum(price) AS charged FROM energosbyt.fact_invoice_dist GROUP BY month ORDER BY month"
+        },
+        {
+          "refId": "B",
+          "format": 1,
+          "rawSql": "SELECT toStartOfMonth(invoice_deadline) AS month, sum(price) AS paid FROM energosbyt.fact_payments_dist GROUP BY month ORDER BY month"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Top realty by consumption, last month",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 17
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "format": 2,
+          "rawSql": "SELECT realty_id, sum(day_kw + night_kw) AS consumption FROM energosbyt.fact_meter_readings_dist WHERE toStartOfMonth(reading_date) = (SELECT max(toStartOfMonth(reading_date)) FROM energosbyt.fact_meter_readings_dist) GROUP BY realty_id ORDER BY consumption DESC LIMIT 10"
+        }
+      ]
+    }
+  ]
+}

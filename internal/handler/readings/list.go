@@ -1,11 +1,23 @@
 package readings
 
 import (
+	"context"
 	"net/http"
 	"time"
 
 	"github.com/timermakov/abds-ermakov/internal/httpx"
+	"github.com/timermakov/abds-ermakov/internal/model"
 )
+
+const dayLayout = "2006-01-02"
+
+type Lister interface {
+	List(ctx context.Context, realtyID uint64, from time.Time, to time.Time) ([]model.Reading, error)
+}
+
+type RealtyFinder interface {
+	Exists(ctx context.Context, id uint64) (bool, error)
+}
 
 type readingResponse struct {
 	ReadingDate string `json:"reading_date"`
