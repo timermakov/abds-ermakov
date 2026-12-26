@@ -4,9 +4,8 @@
 
 Backend-сервис вымышленной ЖКХ-компании «ЭнергоСбыт» для курса
 «Архитектура систем обработки больших данных».
-Лабораторная работа №1: SCD 1/2/3 в ClickHouse и HTTP-сервис приёма показаний.
-Лабораторная работа №2: кластер ClickHouse 3 шарда × 2 реплики, поток показаний
-и платежей из Kafka, дашборд Grafana.
+EnergoSbyt Labs: SCD 1/2/3 (лаба 1), кластер ClickHouse 3 шарда × 2 реплики
+и поток из Kafka (лаба 2), оркестрация Apache Airflow (лаба 3).
 
 ## Запуск
 
@@ -26,6 +25,9 @@ Backend-сервис вымышленной ЖКХ-компании «Энерг
 | `make teardown` | Удаляет таблицы, пути в Keeper, топики и consumer groups Kafka |
 | `make streamer-start` | Запускает продюсер показаний и платежей в фоне (POSIX-shell) |
 | `make streamer-stop` | Останавливает продюсер |
+| `make airflow-wait` | Ждёт готовности Airflow (миграции первого старта ~минута) |
+| `make demo-orphan` | Подсаживает платёж-сироту в ноябрьский счёт |
+| `make demo-fix` | Убирает сироту мутацией |
 | `make services` | Показывает статус сервисов |
 | `make rund` | Запускает сервисы без detached-режима (для отладки) |
 | `make clean` | Останавливает контейнеры и удаляет volumes |
@@ -34,10 +36,12 @@ Backend-сервис вымышленной ЖКХ-компании «Энерг
 
 ```bash
 make run
+make airflow-wait
 make setup
 curl -i http://localhost:18080/ping
 make streamer-start
 # дашборд: http://localhost:3000 (admin/admin)
+# Airflow: http://localhost:8081 (admin/admin), DAG energosbyt_billing
 make streamer-stop
 make teardown
 make stop
@@ -76,6 +80,8 @@ docker compose exec energosbyt_ch1 clickhouse-client \
 | `KAFKA_HOST`, `KAFKA_PORT` | Адрес брокера Kafka с хоста (продюсер и автогрейдер) |
 | `KAFKA_UI_PORT` | Хостовый порт Kafka UI, по умолчанию 8080 |
 | `GRAFANA_HOST`, `GRAFANA_PORT`, `GRAFANA_USER`, `GRAFANA_PASSWORD` | Доступ к Grafana для проверки дашборда |
+| `AIRFLOW_PORT` | Хостовый порт веб-интерфейса Airflow |
+| `AIRFLOW_USER`, `AIRFLOW_PASSWORD` | Вход в Airflow (совпадает с `configs/airflow/passwords.json`) |
 | `STREAMER_BATCH_SIZE`, `STREAMER_LINGER_MS` | Батчинг продюсера |
 | `STREAMER_PAYMENT_FULL_RATIO`, `STREAMER_PAYMENT_PARTIAL_RATIO` | Доли полных и частичных оплат, остальное — задолженность |
 | `DATASET_*` | Параметры генератора: объёмы, период, доли корректировок и замен, даты и цены версий тарифа, seed |
@@ -96,6 +102,11 @@ docker compose exec energosbyt_ch1 clickhouse-client \
   в топик своего шарда по правилу `(realty_id - 1) % 3 + 1`.
 - **Мониторинг** — Prometheus собирает метрики узлов (`:9363`) и kafka-exporter
   (`:9308`), Grafana провижинится из `configs/grafana/`.
+- **Оркестрация** — Apache Airflow 3.1 (образ `docker/airflow`), база метаданных
+  PostgreSQL, DAG `energosbyt_billing` в `dags/`: месячная витрина собираемости
+  `mart_billing` с пересборкой партиции, ветвлением и карантином `bad_payments`.
+  Подключение к ClickHouse — через connection `energosbyt_ch` из
+  `configs/airflow/connections.json`, реквизитов в коде DAG нет.
 
 ```text
 cmd/server/          точка входа HTTP-сервиса
@@ -109,6 +120,8 @@ streamer/            продюсер показаний и платежей в 
 configs/             конфиги ClickHouse, Keeper, Prometheus, Grafana
 schema/001_tables.sql  Replicated DDL ON CLUSTER + *_dist
 schema/002_kafka.sql   шаблон Kafka-таблиц и MV на шард
+docker/airflow/      образ Airflow (Dockerfile + entrypoint)
+dags/                DAG energosbyt_billing (TaskFlow API)
 scripts/             schema.py, kafka_schema.py, load.py, teardown.py, streamer.sh
 api/                 Postman-коллекция
 ```
@@ -143,10 +156,16 @@ api/                 Postman-коллекция
 | `fact_meter_readings` | `ReplicatedReplacingMergeTree(created_at)` | `(realty_id, reading_date)` | `toYYYYMM(reading_date)` |
 | `fact_invoice` | `ReplicatedMergeTree` | `(realty_id, created_at)` | `toYYYYMM(created_at)` |
 | `fact_payments` | `ReplicatedMergeTree` | `(realty_id, created_at)` | `toYYYYMM(created_at)` |
+| `mart_billing` | `ReplicatedMergeTree` | `(billing_month, realty_id)` | `toYYYYMM(billing_month)` |
+| `bad_payments` | `ReplicatedMergeTree` | `(realty_id, created_at)` | нет |
 
 Обоснования ключей сортировки — те же, что в лабораторной 1: показания и счета
 читаются по объекту и датам, счета и платежи — с пагинацией по `created_at`,
 партиции по месяцам режут периоды выборок и собираемость по месяцам.
+У витрины `mart_billing` ключ `(billing_month, realty_id)`: месяц пересобирается
+партицией целиком (`DROP PARTITION`), внутри месяца строка на объект,
+чтение — по месяцу. У `bad_payments` ключ по объекту и дате платежа:
+дежурный разбирает сироты по объектам.
 
 Ключи шардирования Distributed-обёрток:
 
@@ -202,6 +221,32 @@ SELECT
 **Потребление читается со всех шардов.** `cluster('energosbyt', ...)` по
 `fact_meter_readings` даёт три счётчика одного порядка (~по трети объектов),
 панель потребления в Grafana показывает все 36 месяцев периода.
+
+## Оркестрация (лаба 3)
+
+DAG `energosbyt_billing` (`dags/energosbyt_billing.py`): расписание `0 3 11 * *`,
+`start_date = 2023-11-01` (Москва), `catchup = False`, `max_active_runs = 1`,
+ретраи 2 с паузой 15 с. Цепочка:
+`refresh_billing_month → validate_billing → pick_path → quarantine/publish → summary`.
+Окно прогона — месяц `data_interval_start` из контекста задачи:
+триггер с датой 2023-12-15 собирает витрину ноября 2023 (`billing_month = 2023-11-01`,
+партиция `202311`). Пересборка идёт через `DROP PARTITION` месяца, поэтому повторы
+идемпотентны, а соседние месяцы не затрагиваются.
+
+Сценарии проверялись на живом стеке (триггеры через REST API, как в автогрейдере):
+
+- **Первый прогон месяца**: trigger ноября — зелёный прогон, ветка `publish`,
+  строк в витрине столько же, сколько счетов за ноябрь (по одной на счёт),
+  `charged`/`paid` сходятся с фактом, `debt = charged - paid`.
+- **Бэкфилл**: trigger декабря и января — три месяца, три партиции,
+  месяцы не смешиваются, строки каждого месяца равны его счетам.
+- **Идемпотентность**: Clear прогона ноября — числа витрины не изменились,
+  дублей нет.
+- **Сирота в карантине**: `make demo-orphan`, Clear ноября — ветка `quarantine`,
+  платёж появился в `bad_payments`, витрина не изменилась, прогон зелёный.
+  `make demo-fix` убирает сироту из факта.
+- **Баг пайплайна**: при намеренной поломке `refresh_billing_month`
+  `validate_billing` падает после ретраев с несовпадением счётчиков в логе.
 
 ## Идемпотентность загрузки
 

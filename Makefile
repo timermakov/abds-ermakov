@@ -17,7 +17,7 @@ rund: volumes
 	$(COMPOSE) up --build
 
 airflow-wait:
-	$(PYTHON) scripts/airflow_wait.py
+	$(PYTHON) -m scripts.airflow_wait
 
 demo-orphan:
 	$(PYTHON) scripts/demo_orphan.py
