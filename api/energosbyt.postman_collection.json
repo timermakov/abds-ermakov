@@ -1,7 +1,7 @@
 {
   "info": {
     "_postman_id": "b3f4c2e1-7a8d-4e5f-9c0a-1d2e3f4a5b6c",
-    "name": "EnergoSbyt Lab 1",
+    "name": "EnergoSbyt Labs",
     "description": "HTTP API of the EnergoSbyt service. Each request has response examples (the Examples tab): write endpoints answer 201/204 with an EMPTY body by design, errors answer with a JSON message.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
