@@ -222,7 +222,7 @@ services:
       AIRFLOW__API__SECRET_KEY: "energosbyt-airflow"
     volumes:
       - ./dags:/opt/airflow/dags:ro
-      - ./configs/airflow/passwords.json:/opt/airflow/passwords.json:ro
+      - ./configs/airflow/passwords.json:/opt/airflow/passwords.json
       - ./configs/airflow/connections.json:/opt/airflow/connections.json:ro
       - ./volume/airflow:/opt/airflow
     depends_on:
