@@ -11,6 +11,8 @@ TABLES = (
     "fact_meter_readings",
     "fact_invoice",
     "fact_payments",
+    "mart_billing",
+    "bad_payments",
 )
 
 
