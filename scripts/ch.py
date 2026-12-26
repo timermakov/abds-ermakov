@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parent.parent
 COMPOSE = ["docker", "compose", "--env-file", ".env.local"]
 NODES = tuple(f"energosbyt_ch{i}" for i in range(1, 7))
 READER_NODES = {1: "energosbyt_ch1", 2: "energosbyt_ch3", 3: "energosbyt_ch5"}
-CLIENT = 'clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD"'
+CLIENT = 'clickhouse-client --distributed_ddl_task_timeout=600 --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD"'
 
 
 def exec_node(node: str, command: str, stdin=None) -> int:

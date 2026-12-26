@@ -18,6 +18,7 @@ def client():
         username=conn.login,
         password=conn.password or "",
         database=conn.schema,
+        settings={"distributed_ddl_task_timeout": 600},
     )
 
 
