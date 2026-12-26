@@ -4,7 +4,7 @@ x-clickhouse: &clickhouse
     CLICKHOUSE_USER: ${CLICKHOUSE_USER:-default}
     CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-}
     CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: ${CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT:-1}
-  mem_limit: 1g
+  mem_limit: 1.5g
   depends_on:
     - energosbyt_keeper1
     - energosbyt_keeper2
