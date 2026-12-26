@@ -59,12 +59,12 @@ def energosbyt_billing():
                 sum(pay.paid) AS paid,
                 toInt64(sum(i.price)) - toInt64(sum(pay.paid)) AS debt
             FROM energosbyt.fact_invoice_dist AS i
-            GLOBAL LEFT JOIN (
+            LEFT JOIN (
                 SELECT realty_id, invoice_deadline, sum(price) AS paid
                 FROM energosbyt.fact_payments_dist
                 GROUP BY realty_id, invoice_deadline
             ) AS pay ON pay.realty_id = i.realty_id AND pay.invoice_deadline = i.deadline
-            GLOBAL INNER JOIN energosbyt.dim_realty_dist AS r ON r.id = i.realty_id
+            INNER JOIN energosbyt.dim_realty_dist AS r ON r.id = i.realty_id
             WHERE {INVOICE_MONTH} = '{month}'
             GROUP BY i.realty_id, i.deadline
             """
@@ -85,7 +85,7 @@ def energosbyt_billing():
         orphans = ch.query(
             f"""
             SELECT count() FROM energosbyt.fact_payments_dist AS p
-            GLOBAL LEFT ANTI JOIN energosbyt.fact_invoice_dist AS i
+            LEFT ANTI JOIN energosbyt.fact_invoice_dist AS i
                 ON i.realty_id = p.realty_id AND i.deadline = p.invoice_deadline
             WHERE {PAYMENT_MONTH} = '{month}'
             """
@@ -105,9 +105,9 @@ def energosbyt_billing():
             INSERT INTO energosbyt.bad_payments_dist (realty_id, user_id, price, invoice_deadline, created_at, quarantined_at)
             SELECT p.realty_id, p.user_id, p.price, p.invoice_deadline, p.created_at, now()
             FROM energosbyt.fact_payments_dist AS p
-            GLOBAL LEFT ANTI JOIN energosbyt.fact_invoice_dist AS i
+            LEFT ANTI JOIN energosbyt.fact_invoice_dist AS i
                 ON i.realty_id = p.realty_id AND i.deadline = p.invoice_deadline
-            GLOBAL LEFT ANTI JOIN energosbyt.bad_payments_dist AS b
+            LEFT ANTI JOIN energosbyt.bad_payments_dist AS b
                 ON b.realty_id = p.realty_id AND b.invoice_deadline = p.invoice_deadline AND b.created_at = p.created_at
             WHERE toStartOfMonth(dateSub(p.invoice_deadline, INTERVAL 1 MONTH)) = '{month}'
             """
