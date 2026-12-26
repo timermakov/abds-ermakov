@@ -108,7 +108,7 @@ def energosbyt_billing():
                 ON i.realty_id = p.realty_id AND i.deadline = p.invoice_deadline
             GLOBAL LEFT ANTI JOIN energosbyt.bad_payments_dist AS b
                 ON b.realty_id = p.realty_id AND b.invoice_deadline = p.invoice_deadline AND b.created_at = p.created_at
-            WHERE {PAYMENT_MONTH} = '{month}'
+            WHERE toStartOfMonth(dateSub(p.invoice_deadline, INTERVAL 1 MONTH)) = '{month}'
             """
         )
         return validation
