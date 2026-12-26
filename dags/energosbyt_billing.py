@@ -16,7 +16,7 @@ def client():
         host=conn.host,
         port=conn.port,
         username=conn.login,
-        password=conn.password,
+        password=conn.password or "",
         database=conn.schema,
     )
 
