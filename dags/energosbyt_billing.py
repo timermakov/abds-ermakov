@@ -55,15 +55,12 @@ def energosbyt_billing():
                 toStartOfMonth(dateSub(i.deadline, INTERVAL 1 MONTH)) AS billing_month,
                 i.realty_id,
                 any(r.address) AS address,
-                sum(i.price) AS charged,
-                sum(pay.paid) AS paid,
-                toInt64(sum(i.price)) - toInt64(sum(pay.paid)) AS debt
+                sumDistinct(i.price) AS charged,
+                sum(p.price) AS paid,
+                toInt64(sumDistinct(i.price)) - toInt64(sum(p.price)) AS debt
             FROM energosbyt.fact_invoice_dist AS i
-            GLOBAL LEFT JOIN (
-                SELECT realty_id, invoice_deadline, sum(price) AS paid
-                FROM energosbyt.fact_payments_dist
-                GROUP BY realty_id, invoice_deadline
-            ) AS pay ON pay.realty_id = i.realty_id AND pay.invoice_deadline = i.deadline
+            GLOBAL LEFT JOIN energosbyt.fact_payments_dist AS p
+                ON p.realty_id = i.realty_id AND p.invoice_deadline = i.deadline
             GLOBAL INNER JOIN energosbyt.dim_realty_dist AS r ON r.id = i.realty_id
             WHERE {INVOICE_MONTH} = '{month}'
             GROUP BY i.realty_id, i.deadline
