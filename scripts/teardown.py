@@ -1,6 +1,7 @@
+import subprocess
 import sys
 
-from ch import READER_NODES, exec_node, multiquery, wait_ready
+from ch import COMPOSE, NODES, READER_NODES, ROOT, exec_node, multiquery, wait_ready
 
 TABLES = (
     "dim_realty",
@@ -64,6 +65,8 @@ def main() -> None:
     clean_keeper()
     clean_kafka()
     print("cluster returned to the initial state")
+    subprocess.run(COMPOSE + ["restart", *NODES], cwd=ROOT, check=True)
+    print("clickhouse nodes restarted")
 
 
 if __name__ == "__main__":
