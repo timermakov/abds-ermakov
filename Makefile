@@ -9,6 +9,7 @@ VOLUME_DIRS = $(addprefix volume/,energosbyt_keeper1 energosbyt_keeper2 energosb
 volumes:
 	mkdir -p $(VOLUME_DIRS)
 	chmod 777 volume $(VOLUME_DIRS)
+	chmod 666 configs/airflow/passwords.json
 
 run: volumes
 	$(COMPOSE) up -d --build
