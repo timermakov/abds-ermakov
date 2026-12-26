@@ -3,8 +3,8 @@ from zoneinfo import ZoneInfo
 
 import clickhouse_connect
 from airflow.exceptions import AirflowException
-from airflow.hooks.base import BaseHook
-from airflow.sdk import DAG, get_current_context, task
+from airflow.sdk import dag, get_current_context, task
+from airflow.sdk.bases.hook import BaseHook
 
 INVOICE_MONTH = "toStartOfMonth(dateSub(deadline, INTERVAL 1 MONTH))"
 PAYMENT_MONTH = "toStartOfMonth(dateSub(invoice_deadline, INTERVAL 1 MONTH))"
@@ -30,7 +30,7 @@ def partition_id(month: str) -> str:
     return month[:4] + month[5:7]
 
 
-@DAG(
+@dag(
     dag_id="energosbyt_billing",
     schedule="0 3 11 * *",
     start_date=datetime(2023, 11, 1, tzinfo=ZoneInfo("Europe/Moscow")),
