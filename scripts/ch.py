@@ -33,7 +33,7 @@ def multiquery(node: str, text: str) -> int:
     return result.returncode
 
 
-def wait_ready(timeout_sec: int = 180) -> None:
+def wait_ready(timeout_sec: int = 600) -> None:
     deadline = time.monotonic() + timeout_sec
     for node in NODES:
         while query(node, "SELECT 1") != 0:
