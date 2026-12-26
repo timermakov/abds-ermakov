@@ -19,6 +19,12 @@ rund: volumes
 airflow-wait:
 	$(PYTHON) scripts/airflow_wait.py
 
+demo-orphan:
+	$(PYTHON) scripts/demo_orphan.py
+
+demo-fix:
+	$(PYTHON) scripts/demo_fix.py
+
 services:
 	$(COMPOSE) ps
 
